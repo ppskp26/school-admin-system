@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ระบบบริหารงานทั่วไป | โรงเรียน</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { background-color: #f0f2f5; font-family: 'Sarabun', sans-serif; }
+    .card { border: none; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+    .login-box { max-width: 440px; margin: 60px auto; }
+    .quick-btn { transition: transform 0.15s; cursor: pointer; }
+    .quick-btn:hover { transform: translateY(-3px); }
+    @media print { .no-print { display: none !important; } }
+  </style>
+</head>
+<body>
+
+<!-- ==================== ส่วนที่ 1: หน้าเข้าสู่ระบบ (Login) ==================== -->
+<div id="loginSection" class="container">
+  <div class="card p-4 login-box">
+    <div class="text-center mb-4">
+      <h4 class="fw-bold text-primary">🏫 ฝ่ายบริหารงานทั่วไป</h4>
+      <p class="text-muted small">ระบบบริการแจ้งซ่อม • ห้องประชุม/โสตฯ • รถยนต์ส่วนราชการ</p>
+    </div>
+    <form onsubmit="handleLogin(event)">
+      <div class="mb-3">
+        <label class="form-label fw-bold">อีเมลผู้ใช้งาน</label>
+        <input type="email" id="loginEmail" class="form-control" required placeholder="name@school.ac.th">
+      </div>
+      <div class="mb-3">
+        <label class="form-label fw-bold">รหัสผ่าน</label>
+        <input type="password" id="loginPass" class="form-control" required placeholder="••••••">
+      </div>
+      <button type="submit" class="btn btn-primary w-100 fw-bold">เข้าสู่ระบบ</button>
+    </form>
+
+    <!-- ปุ่มลัดสำหรับทดสอบบัญชี 4 ตำแหน่ง (ลบออกได้เมื่อใช้งานจริง) -->
+    <div class="mt-4 pt-3 border-top">
+      <small class="text-muted d-block mb-2 text-center">⚡ คลิกเพื่อทดสอบเข้าสู่ระบบตามตำแหน่ง:</small>
+      <div class="d-grid gap-1">
+        <button class="btn btn-sm btn-outline-secondary" onclick="quickFill('teacher@school.ac.th')">1. ครูทั่วไป (User)</button>
+        <button class="btn btn-sm btn-outline-warning text-dark" onclick="quickFill('head@school.ac.th')">2. หัวหน้างาน (อนุมัติขั้น 1)</button>
+        <button class="btn btn-sm btn-outline-info text-dark" onclick="quickFill('deputy@school.ac.th')">3. รอง ผอ. ฝ่ายบริหารทั่วไป (อนุมัติขั้น 2)</button>
+        <button class="btn btn-sm btn-outline-dark" onclick="quickFill('admin@school.ac.th')">4. เจ้าหน้าที่ธุรการ / Admin</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== ส่วนที่ 2: หน้าหลักหลังล็อกอิน ==================== -->
+<div id="appSection" class="d-none">
+  <!-- Navbar -->
+  <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm no-print">
+    <div class="container">
+      <span class="navbar-brand fw-bold">🏫 ระบบฝ่ายบริหารงานทั่วไป</span>
+      <div class="d-flex align-items-center text-white gap-3">
+        <div class="text-end">
+          <div class="fw-bold small" id="navUserName">-</div>
+          <span class="badge bg-light text-primary" id="navUserRole">-</span>
+        </div>
+        <button class="btn btn-sm btn-outline-light" onclick="handleLogout()">ออกจากระบบ</button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container py-4">
+    <!-- แถบปุ่มสร้างคำร้องใหม่ (แสดงให้ User และ Admin เห็น) -->
+    <div id="quickActionPanel" class="row g-3 mb-4 no-print">
+      <div class="col-md-4">
+        <div class="card p-3 quick-btn border-start border-danger border-4" onclick="openModal('repairModal')">
+          <h6 class="fw-bold text-danger mb-1">🔧 แจ้งซ่อม / ปรับปรุง</h6>
+          <small class="text-muted">แจ้งซ่อมไฟฟ้า ประปา อาคาร คอมพิวเตอร์</small>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="card p-3 quick-btn border-start border-primary border-4" onclick="openModal('avModal')">
+          <h6 class="fw-bold text-primary mb-1">🎥 ห้องประชุม / ยืมอุปกรณ์โสตฯ</h6>
+          <small class="text-muted">จองห้องประชุม กล้อง ไมค์ ลำโพง</small>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="card p-3 quick-btn border-start border-success border-4" onclick="openModal('carModal')">
+          <h6 class="fw-bold text-success mb-1">🚐 ขอใช้รถยนต์ส่วนราชการ</h6>
+          <small class="text-muted">จองรถตู้ รถกระบะ พร้อมพนักงานขับรถ</small>
+        </div>
+      </div>
+    </div>
+
+    <!-- ตัวกรองช่วงเวลาสำหรับรายงาน (แสดงเฉพาะ Head / Deputy / Admin) -->
+    <div id="reportFilterPanel" class="card p-3 mb-4 d-none no-print">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label fw-bold small">ช่วงเวลาสรุปผล</label>
+          <select id="filterType" class="form-select form-select-sm" onchange="toggleFilterInput()">
+            <option value="all" selected>ทั้งหมด (All Time)</option>
+            <option value="daily">รายวัน</option>
+            <option value="monthly">รายเดือน</option>
+            <option value="yearly">รายปี</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <input type="date" id="fDaily" class="form-control form-control-sm d-none">
+          <input type="month" id="fMonthly" class="form-control form-control-sm d-none">
+          <input type="number" id="fYearly" class="form-control form-control-sm d-none" value="2026">
+        </div>
+        <div class="col-md-3">
+          <button class="btn btn-sm btn-primary w-100" onclick="refreshAllData()">🔄 อัปเดตข้อมูล</button>
+        </div>
+        <div class="col-md-3 text-end">
+          <button class="btn btn-sm btn-dark w-100" onclick="window.print()">🖨️ พิมพ์รายงาน / PDF</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- การ์ดสรุปตัวเลข KPI -->
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-md-3"><div class="card p-3"><small class="text-muted">รายการทั้งหมด</small><h3 class="fw-bold mb-0" id="kpiTotal">0</h3></div></div>
+      <div class="col-6 col-md-3"><div class="card p-3"><small class="text-muted">รออนุมัติ (ขั้น 1 / ขั้น 2)</small><h3 class="fw-bold text-warning mb-0" id="kpiPending">0</h3></div></div>
+      <div class="col-6 col-md-3"><div class="card p-3"><small class="text-muted">อนุมัติแล้ว / กำลังดำเนินการ</small><h3 class="fw-bold text-primary mb-0" id="kpiApproved">0</h3></div></div>
+      <div class="col-6 col-md-3"><div class="card p-3"><small class="text-muted">เสร็จสิ้นแล้ว</small><h3 class="fw-bold text-success mb-0" id="kpiDone">0</h3></div></div>
+    </div>
+
+    <!-- กราฟสำหรับผู้บริหาร / หัวหน้างาน / แอดมิน -->
+    <div id="chartPanel" class="row g-3 mb-4 d-none">
+      <div class="col-md-6"><div class="card p-3 h-100"><h6 class="fw-bold">สัดส่วนปริมาณงานแยกตามระบบ</h6><canvas id="moduleChart" height="160"></canvas></div></div>
+      <div class="col-md-6"><div class="card p-3 h-100"><h6 class="fw-bold">สถานะการดำเนินงานภาพรวม</h6><canvas id="statusChart" height="160"></canvas></div></div>
+    </div>
+
+    <!-- แท็บตารางรายการแยก 3 ระบบ -->
+    <div class="card p-3">
+      <ul class="nav nav-tabs mb-3 no-print" id="moduleTabs">
+        <li class="nav-item"><button class="nav-link active fw-bold" data-bs-toggle="tab" data-bs-target="#tabRepair">🔧 งานแจ้งซ่อม (<span id="cntRepair">0</span>)</button></li>
+        <li class="nav-item"><button class="nav-link fw-bold" data-bs-toggle="tab" data-bs-target="#tabAv">🎥 ห้องประชุม/โสตฯ (<span id="cntAv">0</span>)</button></li>
+        <li class="nav-item"><button class="nav-link fw-bold" data-bs-toggle="tab" data-bs-target="#tabCar">🚐 รถยนต์ส่วนราชการ (<span id="cntCar">0</span>)</button></li>
+      </ul>
+
+      <div class="tab-content">
+        <!-- 1. ตารางแจ้งซ่อม -->
+        <div class="tab-pane fade show active" id="tabRepair">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle small">
+              <thead class="table-light"><tr><th>รหัส</th><th>วันที่แจ้ง</th><th>ผู้แจ้ง</th><th>ประเภท / สถานที่</th><th>รายละเอียด</th><th>ภาพประกอบ</th><th>สถานะ & สายอนุมัติ</th><th class="no-print">จัดการ</th></tr></thead>
+              <tbody id="bodyRepair"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 2. ตารางห้องประชุมและโสตฯ -->
+        <div class="tab-pane fade" id="tabAv">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle small">
+              <thead class="table-light"><tr><th>รหัส</th><th>วัน-เวลาใช้งาน</th><th>ผู้ขอใช้</th><th>กิจกรรม / ห้อง</th><th>อุปกรณ์ที่ยืม</th><th>สถานะ & สายอนุมัติ</th><th class="no-print">จัดการ</th></tr></thead>
+              <tbody id="bodyAv"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 3. ตารางรถยนต์ส่วนราชการ -->
+        <div class="tab-pane fade" id="tabCar">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle small">
+              <thead class="table-light"><tr><th>รหัส</th><th>วัน-เวลาเดินทาง</th><th>ผู้ขอใช้</th><th>สถานที่ / วัตถุประสงค์</th><th>รถ / เลขไมล์</th><th>สถานะ & สายอนุมัติ</th><th class="no-print">จัดการ</th></tr></thead>
+              <tbody id="bodyCar"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== MODALS: ฟอร์มสร้างคำร้องทั้ง 3 ระบบ ==================== -->
+
+<!-- Modal 1: แจ้งซ่อม -->
+<div class="modal fade" id="repairModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" onsubmit="submitRepair(event)">
+      <div class="modal-header"><h5 class="modal-title fw-bold">🔧 แบบฟอร์มแจ้งซ่อม / ปรับปรุง</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="mb-2"><label class="form-label">ประเภทงานซ่อม *</label>
+          <select id="repCat" class="form-select" required><option>ไฟฟ้า / แสงสว่าง</option><option>ประปา / สุขาภิบาล</option><option>อาคารสถานที่ / ครุภัณฑ์</option><option>คอมพิวเตอร์ / เครือข่าย</option></select>
+        </div>
+        <div class="mb-2"><label class="form-label">อาคาร / ห้องที่ชำรุด *</label><input type="text" id="repLoc" class="form-control" required placeholder="เช่น อาคาร 2 ห้อง 204"></div>
+        <div class="mb-2"><label class="form-label">รายละเอียดอาการชำรุด *</label><textarea id="repDesc" class="form-control" rows="2" required></textarea></div>
+        <div class="mb-2"><label class="form-label">ความเร่งด่วน</label><select id="repUrg" class="form-select"><option>ปกติ</option><option>เร่งด่วน</option></select></div>
+        <div class="mb-2"><label class="form-label">แนบรูปภาพจุดที่ชำรุด (ถ้ามี)</label><input type="file" id="repFile" class="form-control" accept="image/*"></div>
+      </div>
+      <div class="modal-footer"><button type="submit" class="btn btn-danger">ส่งใบแจ้งซ่อม</button></div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal 2: จองห้องและโสตฯ -->
+<div class="modal fade" id="avModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" onsubmit="submitAv(event)">
+      <div class="modal-header"><h5 class="modal-title fw-bold">🎥 ขอใช้ห้องประชุม / ยืมอุปกรณ์โสตฯ</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="mb-2"><label class="form-label">ชื่องาน / กิจกรรม *</label><input type="text" id="avEvent" class="form-control" required></div>
+        <div class="mb-2"><label class="form-label">เลือกห้องประชุม *</label><select id="avRoom" class="form-select"></select></div>
+        <div class="mb-2"><label class="form-label">เลือกอุปกรณ์โสตฯ (ติ๊กได้หลายรายการ)</label><div id="avEqList" class="border rounded p-2" style="max-height:120px;overflow-y:auto;"></div></div>
+        <div class="row g-2">
+          <div class="col-6"><label class="form-label">เริ่มเวลา *</label><input type="datetime-local" id="avStart" class="form-control" required></div>
+          <div class="col-6"><label class="form-label">สิ้นสุดเวลา *</label><input type="datetime-local" id="avEnd" class="form-control" required></div>
+        </div>
+      </div>
+      <div class="modal-footer"><button type="submit" class="btn btn-primary">ส่งคำขอใช้ห้อง/อุปกรณ์</button></div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal 3: ขอใช้รถยนต์ -->
+<div class="modal fade" id="carModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" onsubmit="submitCar(event)">
+      <div class="modal-header"><h5 class="modal-title fw-bold">🚐 แบบฟอร์มขอใช้รถยนต์ส่วนราชการ</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="mb-2"><label class="form-label">เลือกรถยนต์ *</label><select id="carSelect" class="form-select"></select></div>
+        <div class="mb-2"><label class="form-label">สถานที่ไปราชการ *</label><input type="text" id="carDest" class="form-control" required placeholder="เช่น สพป.เชียงใหม่ เขต 5"></div>
+        <div class="mb-2"><label class="form-label">วัตถุประสงค์ / เรื่องที่ไป *</label><input type="text" id="carPurp" class="form-control" required></div>
+        <div class="row g-2">
+          <div class="col-6"><label class="form-label">วัน-เวลาออกเดินทาง *</label><input type="datetime-local" id="carStart" class="form-control" required></div>
+          <div class="col-6"><label class="form-label">วัน-เวลากลับ *</label><input type="datetime-local" id="carEnd" class="form-control" required></div>
+        </div>
+      </div>
+      <div class="modal-footer"><button type="submit" class="btn btn-success">ส่งคำขอใช้รถยนต์</button></div>
+    </form>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/config.js"></script>
+<script>
+  let currentUser = null;
+  let chartMod = null, chartStat = null;
+
+  // ตรวจสอบสถานะล็อกอินเมื่อเปิดหน้าเว็บ
+  window.onload = async () => {
+    const now = new Date();
+    document.getElementById('fDaily').value = now.toISOString().slice(0, 10);
+    document.getElementById('fMonthly').value = now.toISOString().slice(0, 7);
+
+    const { data: { session } } = await db.auth.getSession();
+    if (session) await loadUserProfile(session.user.id);
+  };
+
+  function quickFill(email) {
+    document.getElementById('loginEmail').value = email;
+    document.getElementById('loginPass').value = '123456';
+  }
+
+  async function handleLogin(e) {
+    e.preventDefault();
+    const email = document.getElementById('loginEmail').value;
+    const password = document.getElementById('loginPass').value;
+
+    Swal.fire({ title: 'กำลังตรวจสอบสิทธิ์...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const { data, error } = await db.auth.signInWithPassword({ email, password });
+    if (error) return Swal.fire('เข้าสู่ระบบไม่สำเร็จ', 'อีเมลหรือรหัสผ่านไม่ถูกต้อง', 'error');
+
+    await loadUserProfile(data.user.id);
+    Swal.close();
+  }
+
+  async function handleLogout() {
+    await db.auth.signOut();
+    location.reload();
+  }
+
+  // โหลดโปรไฟล์ผู้ใช้และปรับหน้า Dashboard ตาม Role (user / head / deputy / admin)
+  async function loadUserProfile(uid) {
+    const { data: profile } = await db.from('users').select('*').eq('id', uid).single();
+    if (!profile) return Swal.fire('ไม่พบข้อมูลผู้ใช้', 'กรุณาติดต่อ Admin เพื่อกำหนดสิทธิ์', 'error');
+
+    currentUser = profile;
+    document.getElementById('loginSection').classList.add('d-none');
+    document.getElementById('appSection').classList.remove('d-none');
+
+    const roleNames = { user: 'ครู / ผู้ใช้บริการ', head: 'หัวหน้างาน (อนุมัติขั้น 1)', deputy: 'รอง ผอ. ฝ่ายบริหารทั่วไป (อนุมัติขั้น 2)', admin: 'ผู้ดูแลระบบ (Admin)' };
+    document.getElementById('navUserName').innerText = profile.full_name;
+    document.getElementById('navUserRole').innerText = roleNames[profile.role];
+
+    // แสดง/ซ่อนส่วนประกอบตามสิทธิ์
+    if (profile.role !== 'user') {
+      document.getElementById('reportFilterPanel').classList.remove('d-none');
+      document.getElementById('chartPanel').classList.remove('d-none');
+    }
+    if (profile.role === 'deputy') {
+      document.getElementById('quickActionPanel').classList.add('d-none'); // รอง ผอ. เน้นอนุมัติและดูภาพรวม
+    }
+
+    await loadMasterDropdowns();
+    await refreshAllData();
+  }
+
+  async function loadMasterDropdowns() {
+    const [rRes, eRes, cRes] = await Promise.all([
+      db.from('rooms').select('*'),
+      db.from('equipments').select('*'),
+      db.from('vehicles').select('*')
+    ]);
+    if (rRes.data) document.getElementById('avRoom').innerHTML = rRes.data.map(r => `<option value="${r.room_id}">${r.room_name}</option>`).join('');
+    if (eRes.data) document.getElementById('avEqList').innerHTML = eRes.data.map(e => `<div class="form-check"><input class="form-check-input av-eq-chk" type="checkbox" value="${e.eq_id}" id="e_${e.eq_id}"><label class="form-check-label small" for="e_${e.eq_id}">${e.eq_name}</label></div>`).join('');
+    if (cRes.data) document.getElementById('carSelect').innerHTML = cRes.data.map(c => `<option value="${c.car_id}">${c.plate_number} - ${c.car_model}</option>`).join('');
+  }
+
+  function toggleFilterInput() {
+    const t = document.getElementById('filterType').value;
+    document.getElementById('fDaily').classList.toggle('d-none', t !== 'daily');
+    document.getElementById('fMonthly').classList.toggle('d-none', t !== 'monthly');
+    document.getElementById('fYearly').classList.toggle('d-none', t !== 'yearly');
+  }
+
+  // ดึงข้อมูลทั้ง 3 ระบบมาแสดงตามสิทธิ์
+  async function refreshAllData() {
+    let qRep = db.from('repairs').select('*, users(full_name, department)').order('created_at', { ascending: false });
+    let qAv = db.from('av_bookings').select('*, users(full_name, department), rooms(room_name), av_loan_items(eq_id, equipments(eq_name))').order('created_at', { ascending: false });
+    let qCar = db.from('car_bookings').select('*, users(full_name, department), vehicles(plate_number, driver_name)').order('created_at', { ascending: false });
+
+    // ถ้าเป็น User ทั่วไป ให้เห็นเฉพาะรายการของตัวเอง
+    if (currentUser.role === 'user') {
+      qRep = qRep.eq('user_id', currentUser.id);
+      qAv = qAv.eq('user_id', currentUser.id);
+      qCar = qCar.eq('user_id', currentUser.id);
+    }
+
+    const [repData, avData, carData, attData] = await Promise.all([
+      qRep, qAv, qCar, db.from('attachments').select('*')
+    ]);
+
+    const reps = filterByDate(repData.data || [], 'created_at');
+    const avs = filterByDate(avData.data || [], 'start_time');
+    const cars = filterByDate(carData.data || [], 'start_time');
+    const atts = attData.data || [];
+
+    document.getElementById('cntRepair').innerText = reps.length;
+    document.getElementById('cntAv').innerText = avs.length;
+    document.getElementById('cntCar').innerText = cars.length;
+
+    // คำนวณ KPI รวม
+    const allItems = [...reps, ...avs, ...cars];
+    document.getElementById('kpiTotal').innerText = allItems.length;
+    document.getElementById('kpiPending').innerText = allItems.filter(i => i.status === 'pending_head' || i.status === 'pending_deputy').length;
+    document.getElementById('kpiApproved').innerText = allItems.filter(i => i.status === 'approved').length;
+    document.getElementById('kpiDone').innerText = allItems.filter(i => i.status === 'completed').length;
+
+    renderCharts(reps.length, avs.length, cars.length, allItems);
+    renderTables(reps, avs, cars, atts);
+  }
+
+  function filterByDate(rows, field) {
+    const t = document.getElementById('filterType').value;
+    if (t === 'all') return rows;
+    const prefix = t === 'daily' ? document.getElementById('fDaily').value : (t === 'monthly' ? document.getElementById('fMonthly').value : document.getElementById('fYearly').value);
+    return rows.filter(r => r[field] && r[field].startsWith(prefix));
+  }
+
+  function renderCharts(cRep, cAv, cCar, allItems) {
+    if (currentUser.role === 'user') return;
+    if (chartMod) chartMod.destroy();
+    chartMod = new Chart(document.getElementById('moduleChart'), {
+      type: 'bar',
+      data: { labels: ['แจ้งซ่อม', 'ห้องประชุม/โสตฯ', 'รถยนต์ราชการ'], datasets: [{ label: 'จำนวนคำร้อง', data: [cRep, cAv, cCar], backgroundColor: ['#dc3545', '#0d6efd', '#198754'] }] }
+    });
+
+    if (chartStat) chartStat.destroy();
+    chartStat = new Chart(document.getElementById('statusChart'), {
+      type: 'doughnut',
+      data: {
+        labels: ['รออนุมัติ', 'กำลังดำเนินการ', 'เสร็จสิ้น', 'ไม่อนุมัติ'],
+        datasets: [{
+          data: [
+            allItems.filter(i => i.status.startsWith('pending')).length,
+            allItems.filter(i => i.status === 'approved').length,
+            allItems.filter(i => i.status === 'completed').length,
+            allItems.filter(i => i.status === 'rejected').length
+          ],
+          backgroundColor: ['#ffc107', '#0d6efd', '#198754', '#dc3545']
+        }]
+      }
+    });
+  }
+
+  // สร้างปุ่มกดอนุมัติตาม Role (ขั้น 1 -> ขั้น 2 -> ปิดงาน)
+  function getActionButtons(table, idField, idVal, status) {
+    const r = currentUser.role;
+    if (r === 'head' && status === 'pending_head') {
+      return `<button class="btn btn-sm btn-success" onclick="approveStep('${table}','${idField}','${idVal}','pending_deputy')">✅ เห็นชอบ (ขั้น 1)</button>
+              <button class="btn btn-sm btn-outline-danger" onclick="rejectItem('${table}','${idField}','${idVal}')">❌</button>`;
+    }
+    if (r === 'deputy' && status === 'pending_deputy') {
+      return `<button class="btn btn-sm btn-primary" onclick="approveStep('${table}','${idField}','${idVal}','approved')">✅ อนุมัติ (ขั้น 2)</button>
+              <button class="btn btn-sm btn-outline-danger" onclick="rejectItem('${table}','${idField}','${idVal}')">❌</button>`;
+    }
+    if (r === 'admin' && status === 'approved') {
+      return `<button class="btn btn-sm btn-dark" onclick="completeJob('${table}','${idField}','${idVal}')">🏁 ปิดงาน / รับคืน</button>`;
+    }
+    return '-';
+  }
+
+  function renderTables(reps, avs, cars, atts) {
+    // 1. แจ้งซ่อม
+    document.getElementById('bodyRepair').innerHTML = reps.map(r => {
+      const imgs = atts.filter(a => a.ref_id === r.rep_id).map(a => `<button class="btn btn-xs btn-outline-secondary py-0 px-1" onclick="viewImageModal('${a.file_url}','รูป${a.file_type}')">🖼️ ${a.file_type}</button>`).join(' ');
+      const log = `${r.head_by ? `<div class="text-muted" style="font-size:11px">ขั้น1: ${r.head_by}</div>` : ''}${r.deputy_by ? `<div class="text-success" style="font-size:11px">ขั้น2: ${r.deputy_by}</div>` : ''}${r.reject_reason ? `<div class="text-danger" style="font-size:11px">เหตุผล: ${r.reject_reason}</div>` : ''}`;
+      return `<tr><td><b>${r.rep_id}</b></td><td>${r.created_at.slice(0,10)}</td><td>${r.users?.full_name}</td><td><b>${r.category}</b><br>${r.location}</td><td>${r.description}</td><td>${imgs || '-'}</td><td>${getStatusBadge(r.status)}${log}</td><td class="no-print">${getActionButtons('repairs','rep_id',r.rep_id,r.status)}</td></tr>`;
+    }).join('') || '<tr><td colspan="8" class="text-center text-muted">ไม่มีรายการ</td></tr>';
+
+    // 2. ห้องประชุม/โสตฯ
+    document.getElementById('bodyAv').innerHTML = avs.map(a => {
+      const eqs = a.av_loan_items.map(i => i.equipments?.eq_name).join(', ') || '-';
+      const log = `${a.head_by ? `<div class="text-muted" style="font-size:11px">ขั้น1: ${a.head_by}</div>` : ''}${a.deputy_by ? `<div class="text-success" style="font-size:11px">ขั้น2: ${a.deputy_by}</div>` : ''}`;
+      return `<tr><td><b>${a.av_id}</b></td><td>${a.start_time.replace('T',' ').slice(0,16)}</td><td>${a.users?.full_name}</td><td><b>${a.event_name}</b><br>${a.rooms?.room_name}</td><td>${eqs}</td><td>${getStatusBadge(a.status)}${log}</td><td class="no-print">${getActionButtons('av_bookings','av_id',a.av_id,a.status)}</td></tr>`;
+    }).join('') || '<tr><td colspan="7" class="text-center text-muted">ไม่มีรายการ</td></tr>';
+
+    // 3. รถยนต์
+    document.getElementById('bodyCar').innerHTML = cars.map(c => {
+      const log = `${c.head_by ? `<div class="text-muted" style="font-size:11px">ขั้น1: ${c.head_by}</div>` : ''}${c.deputy_by ? `<div class="text-success" style="font-size:11px">ขั้น2: ${c.deputy_by}</div>` : ''}`;
+      return `<tr><td><b>${c.req_id}</b></td><td>${c.start_time.replace('T',' ').slice(0,16)}</td><td>${c.users?.full_name}</td><td><b>${c.destination}</b><br>${c.purpose}</td><td>${c.vehicles?.plate_number}<br><small>ไมล์: ${c.mileage_start||'-'} - ${c.mileage_end||'-'}</small></td><td>${getStatusBadge(c.status)}${log}</td><td class="no-print">${getActionButtons('car_bookings','req_id',c.req_id,c.status)}</td></tr>`;
+    }).join('') || '<tr><td colspan="7" class="text-center text-muted">ไม่มีรายการ</td></tr>';
+  }
+
+  // ==================== ฟังก์ชันส่งคำร้อง 3 ระบบ ====================
+  function openModal(id) { new bootstrap.Modal(document.getElementById(id)).show(); }
+
+  async function submitRepair(e) {
+    e.preventDefault();
+    Swal.fire({ title: 'กำลังบันทึกและอัปโหลดรูป...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const repId = 'REP-' + Date.now().toString().slice(-6);
+    await db.from('repairs').insert([{
+      rep_id: repId, user_id: currentUser.id, category: document.getElementById('repCat').value,
+      location: document.getElementById('repLoc').value, description: document.getElementById('repDesc').value, urgency: document.getElementById('repUrg').value
+    }]);
+    await uploadAttachment(document.getElementById('repFile'), 'repair', repId, 'before', currentUser.id);
+    bootstrap.Modal.getInstance(document.getElementById('repairModal')).hide();
+    e.target.reset();
+    Swal.fire('ส่งใบแจ้งซ่อมสำเร็จ', `รหัสอ้างอิง: ${repId}`, 'success');
+    refreshAllData();
+  }
+
+  async function submitAv(e) {
+    e.preventDefault();
+    Swal.fire({ title: 'กำลังบันทึกคำขอ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const avId = 'AV-' + Date.now().toString().slice(-6);
+    await db.from('av_bookings').insert([{
+      av_id: avId, user_id: currentUser.id, event_name: document.getElementById('avEvent').value,
+      room_id: document.getElementById('avRoom').value, start_time: document.getElementById('avStart').value, end_time: document.getElementById('avEnd').value
+    }]);
+    const eqs = Array.from(document.querySelectorAll('.av-eq-chk:checked')).map(c => ({ av_id: avId, eq_id: c.value }));
+    if (eqs.length) await db.from('av_loan_items').insert(eqs);
+    bootstrap.Modal.getInstance(document.getElementById('avModal')).hide();
+    e.target.reset();
+    Swal.fire('จองห้อง/โสตฯ สำเร็จ', `รหัสอ้างอิง: ${avId}`, 'success');
+    refreshAllData();
+  }
+
+  async function submitCar(e) {
+    e.preventDefault();
+    Swal.fire({ title: 'กำลังบันทึกคำขอใช้รถ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const reqId = 'CAR-' + Date.now().toString().slice(-6);
+    await db.from('car_bookings').insert([{
+      req_id: reqId, user_id: currentUser.id, car_id: document.getElementById('carSelect').value,
+      destination: document.getElementById('carDest').value, purpose: document.getElementById('carPurp').value,
+      start_time: document.getElementById('carStart').value, end_time: document.getElementById('carEnd').value
+    }]);
+    bootstrap.Modal.getInstance(document.getElementById('carModal')).hide();
+    e.target.reset();
+    Swal.fire('ส่งคำขอใช้รถยนต์สำเร็จ', `รหัสอ้างอิง: ${reqId}`, 'success');
+    refreshAllData();
+  }
+
+  // ==================== ฟังก์ชันสายอนุมัติ 2 ลำดับขั้น & ปิดงาน ====================
+  async function approveStep(table, idField, idVal, nextStatus) {
+    const updateData = { status: nextStatus };
+    if (nextStatus === 'pending_deputy') { updateData.head_by = currentUser.full_name; updateData.head_at = new Date().toISOString(); }
+    if (nextStatus === 'approved') { updateData.deputy_by = currentUser.full_name; updateData.deputy_at = new Date().toISOString(); }
+
+    await db.from(table).update(updateData).eq(idField, idVal);
+    Swal.fire({ icon: 'success', title: 'บันทึกการอนุมัติเรียบร้อย', timer: 1200, showConfirmButton: false });
+    refreshAllData();
+  }
+
+  async function rejectItem(table, idField, idVal) {
+    const { value: reason } = await Swal.fire({ title: 'ระบุเหตุผลที่ไม่อนุมัติ', input: 'text', showCancelButton: true, confirmButtonText: 'ยืนยันตีกลับ' });
+    if (reason) {
+      await db.from(table).update({ status: 'rejected', reject_reason: reason }).eq(idField, idVal);
+      refreshAllData();
+    }
+  }
+
+  async function completeJob(table, idField, idVal) {
+    if (table === 'repairs') {
+      const { value: file } = await Swal.fire({ title: 'แนบรูปหลังซ่อมเสร็จ (หรือกดข้าม)', input: 'file', inputAttributes: { accept: 'image/*' }, showCancelButton: true, confirmButtonText: 'ปิดงานซ่อม' });
+      if (file !== undefined) {
+        if (file) await uploadAttachment({ files: [file] }, 'repair', idVal, 'after', currentUser.id);
+        await db.from(table).update({ status: 'completed' }).eq(idField, idVal);
+        Swal.fire('ปิดงานซ่อมเรียบร้อย', '', 'success');
+        refreshAllData();
+      }
+    } else if (table === 'car_bookings') {
+      const { value: formValues } = await Swal.fire({
+        title: 'บันทึกเลขไมล์รถยนต์',
+        html: '<input id="mStart" type="number" class="swal2-input" placeholder="เลขไมล์ก่อนออก"><input id="mEnd" type="number" class="swal2-input" placeholder="เลขไมล์หลังกลับ">',
+        focusConfirm: false, showCancelButton: true, confirmButtonText: 'บันทึกและปิดงาน',
+        preConfirm: () => [document.getElementById('mStart').value, document.getElementById('mEnd').value]
+      });
+      if (formValues) {
+        await db.from(table).update({ status: 'completed', mileage_start: formValues[0] || null, mileage_end: formValues[1] || null }).eq(idField, idVal);
+        Swal.fire('บันทึกการเดินรถเรียบร้อย', '', 'success');
+        refreshAllData();
+      }
+    } else {
+      await db.from(table).update({ status: 'completed' }).eq(idField, idVal);
+      Swal.fire('รับคืนอุปกรณ์และปิดงานเรียบร้อย', '', 'success');
+      refreshAllData();
+    }
+  }
+</script>
+</body>
+</html>
